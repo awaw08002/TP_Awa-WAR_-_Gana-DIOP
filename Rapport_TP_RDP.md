@@ -110,8 +110,8 @@ Capture P3_04 : message « Un autre utilisateur est actuellement connecté »
 5.5 Test dans la session distante
 La commande ipconfig a été exécutée dans un terminal de la session distante (invite C:\Users\tprdp>), ce qui prouve que la prise de contrôle fonctionne.
 
-images/img_rdp.webp
-images/img-rdp2.webp
+![Bureau de tprdp](images/img_rdp.webp)
+![Bureau de tprdp](images/img-rdp2.webp)
 
 Capture P3_06 : commande ipconfig exécutée dans la session tprdp
 
