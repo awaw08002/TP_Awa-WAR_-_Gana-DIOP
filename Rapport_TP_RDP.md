@@ -6,9 +6,11 @@ RAPPORT DE TRAVAUX PRATIQUES
 Configuration et utilisation du protocole RDP (Remote Desktop Protocol) de manière sécurisée
 
 Enseignant : Dr. GUEYE
+
 Membres du groupe :
 
-Awa WAR
+Awa WAR    
+
 Gana DIOP
 
 1. Introduction
@@ -157,6 +159,7 @@ Une fois connecté, la commande ip a a été exécutée dans un terminal d'Ubunt
 Capture P4_07 : commande ip a dans la VM Ubuntu
 
 8. Analyse de sécurité
+
 Ne jamais exposer le port 3389 directement sur Internet : il est une cible fréquente d'attaques par force brute.
 Passer par un VPN pour atteindre le serveur depuis l'extérieur.
 Utiliser des mots de passe robustes et limiter la liste des utilisateurs autorisés au strict nécessaire.
@@ -165,5 +168,6 @@ L'authentification « Nulle » de VirtualBox laisse l'accès libre à la VM : el
 Les avertissements de certificat sont normaux avec un certificat auto-signé, mais il faut vérifier la machine avant d'accepter.
 Garder Windows à jour et limiter le profil réseau « Public ».
 
-9. Conclusion
+10. Conclusion
+
 Ce TP a permis de mettre en place un accès à distance avec RDP : activation du serveur sur Windows, gestion des utilisateurs et du pare-feu, connexion depuis un client Windows et un client Linux, puis exposition d'une machine virtuelle via le serveur RDP de VirtualBox. Il a aussi montré l'importance de la sécurité (VPN, mots de passe, choix de l'authentification, ports) et des vérifications réseau (adresse IP, ping, état des ports) avant de diagnostiquer un échec de connexion.
