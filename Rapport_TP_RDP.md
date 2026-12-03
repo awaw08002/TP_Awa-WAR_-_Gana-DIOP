@@ -71,6 +71,7 @@ Capture P2_01 : fenêtre mstsc avec l'adresse du serveur
 4.3 Prise de contrôle du bureau distant
 La connexion a été établie avec le compte tprdp. Le bureau distant s'affiche et il est possible d'y ouvrir des applications, des fichiers et des paramètres, par exemple le Bloc-notes ou la commande ipconfig.
 
+tp_rdp/images/img_rdp.webp
 
 Capture P2_06 : bureau distant affiché
 
