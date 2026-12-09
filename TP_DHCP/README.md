@@ -3,7 +3,7 @@
 Mise en place d'un serveur DHCP **ISC Kea** (version 3.0.3) sur Ubuntu, réalisée en binôme et à distance.
 
 - **Serveur** : Awa (Kea DHCPv4, MySQL, API REST)
-- **Client** : [Nom du binôme] (dhclient, Wireshark)
+- **Client** : Gana (dhclient, Wireshark)
 
 ## Objectifs
 
@@ -18,12 +18,12 @@ Mise en place d'un serveur DHCP **ISC Kea** (version 3.0.3) sur Ubuntu, réalis�
 Le DHCP fonctionne par broadcast, et ce broadcast ne traverse pas un VPN de niveau 3 comme Tailscale.
 Nous avons donc relié nos deux machines par un **tunnel VXLAN qui passe dans Tailscale**, pour obtenir un réseau local virtuel commun.
 
-| Élément | Valeur |
-| --- | --- |
-| Réseau | 192.168.50.0/24 (interface `vxlan0`) |
-| Serveur | 192.168.50.1 |
-| Pool | 192.168.50.100 à 192.168.50.150 |
-| Réservation | MAC `02:00:00:aa:bb:01` → 192.168.50.10 |
+| Élément     | Valeur                                    |
+| ---------   | ------------------------------------------ 
+| Réseau      | 192.168.50.0/24 (interface `vxlan0`)      |
+| Serveur     | 192.168.50.1                              |
+| Pool        | 192.168.50.100 à 192.168.50.150           |
+| Réservation | MAC `02:00:00:aa:bb:01` → 192.168.50.10   |
 
 ## Résultats
 
