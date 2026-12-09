@@ -1,6 +1,7 @@
 # Partie serveur : Kea DHCPv4
 
 **Réalisée par :** Awa
+
 **Environnement :** Ubuntu 26.04, Kea 3.0.3, MySQL 8.4
 
 Le serveur et le client étant à distance, les deux machines sont reliées par un tunnel VXLAN qui passe dans Tailscale. Le serveur a l'adresse **192.168.50.1/24** sur l'interface `vxlan0`, et Kea n'écoute que sur cette interface.
