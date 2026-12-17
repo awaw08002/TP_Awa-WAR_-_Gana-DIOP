@@ -8,7 +8,7 @@
 
 **Réseau :** 192.168.10.0/24
 
-**Date :** 16 décembre 2026
+
 
 ## 1. Objectif
 
@@ -47,7 +47,7 @@ Un serveur récursif cherche la réponse à la place du client, puis la garde en
 
 <img width="911" height="263" alt="Screenshot 2026-12-16 103846" src="https://github.com/user-attachments/assets/f01bce49-a587-4fb3-8582-f1092b786a9e" />
 
-```
+
 
 - `acl "lan"` définit les adresses autorisées à utiliser le serveur.
 - `allow-query` et `allow-recursion` réservent le service au réseau local.
@@ -56,7 +56,8 @@ Un serveur récursif cherche la réponse à la place du client, puis la garde en
 
 ### Vérification et redémarrage
 
-<img width="926" height="347" alt="Screenshot 2026-12-16 104017" src="https://github.com/user-attachments/assets/85a9faca-d7af-4536-91bd-fc7f4daa01da" />
+<img width="926" height="347" alt="Screenshot 2026-12-16 104017" src="https://github.com/user-attachments/assets/1596f4b1-8e8a-49af-998e-069e22232733" />
+
 
 
 ### Test du cache
@@ -76,10 +77,10 @@ La zone directe associe des noms à des adresses IP.
 
 Dans `/etc/bind/named.conf.local` :
 
-```
+
 <img width="926" height="248" alt="Screenshot 2026-12-16 104917" src="https://github.com/user-attachments/assets/73220a9c-d624-46aa-90fd-e4ee0112610b" />
 
-```
+
 
 `allow-transfer` autorise seulement ns2 à copier la zone. `notify` et `also-notify` permettent de prévenir ns2 à chaque modification.
 
@@ -87,10 +88,10 @@ Dans `/etc/bind/named.conf.local` :
 
 Fichier `/etc/bind/db.groupe10.lab` :
 
-```
+
 <img width="929" height="324" alt="Screenshot 2026-12-16 105024" src="https://github.com/user-attachments/assets/9c0501a4-b380-4e9d-b0d7-9f82821bb228" />
 
-```
+
 
 | Type | Rôle |
 |---|---|
@@ -179,7 +180,7 @@ La zone inverse associe une adresse IP à un nom, avec des enregistrements PTR. 
 
 Dans `/etc/bind/named.conf.local` :
 
-```
+
 <img width="928" height="311" alt="Screenshot 2026-12-16 131459" src="https://github.com/user-attachments/assets/dda3d253-dbb2-4a16-a040-a8025f4313da" />
 
 ```
@@ -200,7 +201,7 @@ Le nombre à gauche est le dernier octet de l'adresse IP.
 ```
 <img width="763" height="70" alt="Screenshot 2026-12-16 132105" src="https://github.com/user-attachments/assets/660ba600-67fa-4396-acd3-b90710688021" />
 
-```
+
 
 
 
@@ -218,11 +219,11 @@ L'adresse 192.168.10.20 renvoie bien `srv-web.groupe10.lab.` et 192.168.10.10 re
 
 Un enregistrement de test est ajouté dans `/etc/bind/db.groupe10.lab` :
 
-```
+
 test    IN A     192.168.10.99
 <img width="928" height="311" alt="Screenshot 2026-12-16 192820" src="https://github.com/user-attachments/assets/9d8b97ab-57be-45e2-98ab-3ea26c4e8d0f" />
 
-```
+
 
 Le serial est augmenté à chaque modification, car c'est lui qui indique à ns2 qu'une nouvelle version existe. Il passe de `2026121601` à `2026121602`, puis à `2026121603` pour un second essai.
 
@@ -255,21 +256,23 @@ La demande venant de 192.168.10.100 (client1) est refusée, car seul ns2 est aut
 
 ### Arrêt du serveur primaire
 
-```bash
+
 sudo systemctl stop named
 <img width="377" height="22" alt="Screenshot 2026-12-17 000549" src="https://github.com/user-attachments/assets/c023deb4-732b-481b-b7a0-bd3ccd7b97c2" />
 
-```
+
 
 Pendant l'arrêt de ns1, client1 arrive toujours à trouver `srv-web` grâce à ns2. Le serveur secondaire assure donc la continuité du service. ns1 est ensuite redémarré :
 
-```bash
+
 sudo systemctl start named
+
+
 <img width="388" height="68" alt="Screenshot 2026-12-17 000645" src="https://github.com/user-attachments/assets/9caa9f55-7765-466b-a8e4-bb1949af6766" />
 
-```
 
-**Capture : résolution réussie avec ns1 arrêté**
+
+résolution réussie avec ns1 arrêté
 
 
 
@@ -281,26 +284,26 @@ TSIG authentifie les échanges entre ns1 et ns2 avec un secret partagé. L'adres
 
 Création de la clé :
 
-```bash
+
 sudo tsig-keygen -a hmac-sha256 transfer-key | sudo tee /etc/bind/transfer.key
 sudo chown root:bind /etc/bind/transfer.key
 sudo chmod 640 /etc/bind/transfer.key
 
 <img width="625" height="95" alt="Screenshot 2026-12-17 000731" src="https://github.com/user-attachments/assets/14801e5d-2baf-49b5-be45-cc0938268c42" />
 
-```
+
 
 La clé est envoyée à ns2 avec `scp`, qui chiffre la copie :
 
-```bash
+
 sudo scp /etc/bind/transfer.key ganadiop@192.168.10.11:/tmp/
 <img width="926" height="116" alt="Screenshot 2026-12-17 000815" src="https://github.com/user-attachments/assets/f4094193-0bfc-4543-ac2a-806db23ef566" />
 
-```
+
 
 Nouvelle configuration dans `/etc/bind/named.conf.local` :
 
-```
+
 include "/etc/bind/transfer.key";
 
 zone "groupe10.lab" {
@@ -321,25 +324,9 @@ zone "10.168.192.in-addr.arpa" {
 
 <img width="926" height="327" alt="Screenshot 2026-12-16 230204" src="https://github.com/user-attachments/assets/72079dac-d3da-460e-8957-0da509c2c952" />
 
-```
 
-```bash
+
 sudo named-checkconf && sudo systemctl restart named
-```
-
-Test sans la clé, puis avec la clé :
-
-```bash
-dig @192.168.10.10 groupe10.lab AXFR
-sudo dig @192.168.10.10 groupe10.lab AXFR -k /etc/bind/transfer.key
-```
-
-**Capture : transfert refusé sans la clé**
-
-
-
-**Capture : transfert réussi avec la clé**
-
 
 
 Sans la clé, le transfert est refusé. Avec la clé, la zone est transmise.
@@ -348,23 +335,24 @@ Sans la clé, le transfert est refusé. Avec la clé, la zone est transmise.
 
 L'option `version "none";` évite de donner à un attaquant la version exacte du serveur.
 
-```bash
+
 dig @192.168.10.10 version.bind chaos txt
+
+
 <img width="929" height="329" alt="Screenshot 2026-12-16 231935" src="https://github.com/user-attachments/assets/78162988-2e6c-4298-b3f0-38f4cebc13a5" />
 
-```
 
 ### Pare-feu
 
 Le DNS utilise le port 53 en UDP pour les requêtes courantes, et en TCP pour les réponses longues et les transferts de zone. Les deux sont donc ouverts, uniquement pour le réseau local. Le port 22 est aussi ouvert pour l'administration en SSH.
 
-```bash
+
 sudo ufw allow from 192.168.10.0/24 to any port 22 proto tcp
 sudo ufw allow from 192.168.10.0/24 to any port 53 proto udp
 sudo ufw allow from 192.168.10.0/24 to any port 53 proto tcp
 sudo ufw enable
 sudo ufw status verbose
-```
+
 
 **Capture : état du pare-feu**
 
@@ -377,7 +365,7 @@ Le pare-feu est actif. Les connexions entrantes sont bloquées par défaut, sauf
 
 Les événements du serveur sont enregistrés dans un fichier dédié. Bloc ajouté à la fin de `/etc/bind/named.conf.options` :
 
-```
+
 logging {
     channel dns_log {
         file "/var/log/named/named.log" versions 3 size 5m;
@@ -395,9 +383,7 @@ logging {
 
 <img width="929" height="362" alt="Screenshot 2026-12-16 232209" src="https://github.com/user-attachments/assets/f77b1625-8591-4b44-902c-f2ab52b54ce5" />
 
-```
 
-```bash
 sudo mkdir -p /var/log/named
 sudo chown bind:bind /var/log/named
 sudo named-checkconf && sudo systemctl restart named
@@ -405,42 +391,30 @@ sudo rndc querylog on
 
 <img width="476" height="73" alt="Screenshot 2026-12-17 001259" src="https://github.com/user-attachments/assets/6d35bb57-9b5c-442c-b53d-76a26f963c2b" />
 
-```
 
 Demandes refusées :
 
-```bash
+
 sudo grep -i "denied" /var/log/named/named.log
 
 <img width="925" height="44" alt="Screenshot 2026-12-17 001336" src="https://github.com/user-attachments/assets/19dec1fe-099d-4f6e-8938-d0208d97b645" />
 
-```
 
 
 Transferts de zone :
 
-```bash
+
 sudo grep -i "transfer of" /var/log/named/named.log
 
 <img width="926" height="121" alt="Screenshot 2026-12-17 001412" src="https://github.com/user-attachments/assets/d32f9f0b-5faa-4e3a-a29a-2c3e62e02f70" />
 
-```
-
-**Capture : transferts de zone**
-
-
 
 Dernières requêtes reçues :
 
-```bash
+
 sudo grep -i "query:" /var/log/named/named.log | tail
 
 <img width="925" height="155" alt="image" src="https://github.com/user-attachments/assets/69591ada-edde-42e1-b618-9dda7090257a" />
-
-```
-
-**Capture : dernières requêtes**
-
 
 
 Les journaux permettent de distinguer les demandes refusées, les transferts réussis vers ns2 et les requêtes normales des clients.
