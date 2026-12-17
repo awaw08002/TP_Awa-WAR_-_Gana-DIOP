@@ -1,209 +1,146 @@
-# TP DHCP avec Kea : partie client
+# Rapport de Gana Diop — TP DNS (BIND9) et DHCP (Kea), groupe 10
 
-**Auteur :** Gana Diop
-**Binôme (serveur) :** Awa War
-**Date :** 9 décembre 2026
+**Auteur de ce rapport :** Gana Diop
+**Binôme :** Awa War (DNS primaire ns1) — son rapport est dans son propre dossier du dépôt.
+**Domaine :** `groupe10.lab` — **Réseau du TP :** `192.168.10.0/24`
 
-Ce compte rendu couvre uniquement la partie **client** du TP. La partie serveur (installation et configuration de Kea, MySQL, API REST) a été réalisée par Awa War.
+Ce dossier documente ce que j'ai réalisé : le serveur DHCP (Kea), le DNS secondaire (ns2), le serveur web (srv-web) et le poste client (client1), avec mes captures de validation.
 
----
+## 1. Architecture
 
-## 1. Objectif
+| Machine | Rôle | Adresse du TP | Responsable |
+|---|---|---|---|
+| ns1 | DNS primaire, cache récursif | 192.168.10.10 | Awa |
+| ns2 | DNS secondaire, cache récursif | 192.168.10.11 | Gana |
+| dhcp | Serveur DHCP Kea | 192.168.10.5 | Gana |
+| srv-web | Serveur web, SSH, noVNC | 192.168.10.20 | Gana |
+| client1 | Client DHCP et poste de test | 192.168.10.100 (bail) | Gana |
 
-Mettre en place un serveur DHCP Kea (côté Awa) et un client (côté Gana) situés sur deux machines distantes, puis :
+**Environnement.** Machines virtuelles Ubuntu 26.04 LTS (ARM64) sous UTM, sur un Mac.
 
-- observer le cycle DHCP **DORA** (Discover, Offer, Request, ACK) avec Wireshark ;
-- vérifier qu'une **réservation** par adresse MAC donne toujours la même IP ;
-- vérifier qu'une MAC **non réservée** reçoit une adresse du pool ;
-- vérifier que le bail est bien enregistré dans **MySQL** une fois Kea configuré avec cette base.
+**Réseau commun.** Awa et moi ne sommes pas au même endroit, donc pas sur le même Wi-Fi. Les machines sont reliées par **ZeroTier**, qui crée un réseau virtuel de niveau 2 (un câble Ethernet virtuel). Les adresses 192.168.10.x sont portées par l'interface ZeroTier de chaque machine, et le réseau ZeroTier lui-même est en `10.72.131.0/24` (par exemple srv-web en `10.72.131.246`). Comme ZeroTier relaie aussi les messages de diffusion, le DHCP fonctionne à travers ce réseau.
 
-## 2. Environnement
+## 2. Préparation des machines
 
-| Élément | Valeur |
+Avant ZeroTier, les machines ont été préparées sur le Wi-Fi local (adresses `192.168.1.x`).
+
+**srv-web.** SSH actif (port 22), serveur VNC en local sur le port 5902, noVNC (websockify) sur le port 6080.
+
+![srv-web : adresse](captures/01_srvweb_ip.jpg)
+![srv-web : SSH sur le port 22](captures/02_srvweb_ssh_port22.jpg)
+![srv-web : SSH depuis le Mac](captures/03_srvweb_ssh_depuis_mac.jpg)
+![srv-web : noVNC dans le navigateur](captures/04_srvweb_novnc_navigateur.jpg)
+![srv-web : ports VNC 5902 et noVNC 6080](captures/05_srvweb_ports_vnc.jpg)
+
+**dhcp et ns2.** Chaque clone reçoit une adresse MAC aléatoire pour éviter les conflits d'adresses.
+
+![dhcp : adresse](captures/06_dhcp_ip.jpg)
+![ns2 : adresse](captures/08_ns2_ip.jpg)
+![ns2 : BIND9 installé](captures/09_ns2_install_bind9.jpg)
+
+## 3. Réseau commun (ZeroTier)
+
+Pings entre les machines sur les adresses du TP, tous à 0 % de perte. Les environ 200 ms vers ns1 s'expliquent par la distance entre les deux sites.
+
+![dhcp vers ns1](captures/11_ping_dhcp_vers_ns1.jpg)
+![ping ns1](captures/12_ping_ns1.jpg)
+![ping srv-web](captures/13_ping_srvweb.jpg)
+![ping ns2 et srv-web](captures/14_ping_ns2_srvweb.jpg)
+![ping dhcp](captures/15_ping_dhcp.jpg)
+![client1 vers dhcp](captures/18_client1_ping_dhcp.jpg)
+
+## 4. DHCP (Kea)
+
+Kea écoute sur l'interface ZeroTier de la machine dhcp et distribue, pour `192.168.10.0/24` : une adresse dans un pool, les serveurs DNS `192.168.10.10` et `192.168.10.11`, le nom de domaine et le domaine de recherche `groupe10.lab`.
+
+![Test de syntaxe de Kea](captures/07_dhcp_kea_test_syntaxe.jpg)
+![Configuration de Kea](captures/19_dhcp_kea_config.jpg)
+![Kea actif](captures/16_dhcp_kea_actif.jpg)
+
+**Côté client.** `dhclient -v` sur client1 montre les quatre étapes DHCP (DISCOVER, OFFER, REQUEST, ACK) : l'adresse `192.168.10.100` est attribuée par `192.168.10.5`.
+
+![Échange DHCP de client1](captures/20_client1_dhcp_dora.jpg)
+![Adresses de client1](captures/17_client1_adresses.jpg)
+![Bail de client1](captures/21_client1_ip_bail.jpg)
+
+## 5. DNS (BIND9)
+
+### Zones
+
+La zone directe `groupe10.lab` contient les enregistrements SOA, NS (ns1, ns2), MX, TXT, A (ns1, ns2, dhcp, srv-web), les alias CNAME `ssh` et `novnc` vers srv-web, et un enregistrement `test` (192.168.10.99) utilisé pour tester la propagation. La zone inverse est répliquée sur ns2.
+
+![PTR interrogé sur ns2](captures/22_ptr_via_ns2.jpg)
+![nslookup sur ns2](captures/24_nslookup_ns2.jpg)
+
+### Cache récursif (ns2)
+
+Deux requêtes identiques : 859 ms la première fois, 1 ms la seconde, car la réponse vient du cache. Le numéro de version de BIND est masqué (`version "none"`).
+
+![Cache de ns2](captures/10_ns2_cache_dig.jpg)
+
+### Secondaire et propagation
+
+ns2 est configuré en `secondary`. Après `rndc retransfer`, la zone et l'enregistrement `test` sont à jour sur ns2.
+
+![Retransfert, serial 2026121602](captures/25_retransfert_serial_02_test.jpg)
+![Serial 2026121603 sur ns2](captures/26_serial_ns2_03.jpg)
+![Enregistrement test sur ns2](captures/27_test_record_ns2.jpg)
+![Statut de la zone secondaire](captures/34_retransfert_zone_secondaire.jpg)
+
+## 6. Accès à srv-web par le nom
+
+| Test | Résultat |
 |---|---|
-| Machine cliente | VM Ubuntu (UTM), utilisateur `ganadiop` |
-| Client DHCP | ISC dhclient 4.4.3-P1 |
-| Analyseur de paquets | Wireshark |
-| Réseau de transport | Tailscale |
-| IP Tailscale du client | 100.105.142.55 |
-| IP Tailscale du serveur | 100.74.190.125 |
-| Réseau du TP | 192.168.50.0/24 sur l'interface `vxlan0` |
-| IP du serveur sur le tunnel | 192.168.50.1 |
-| Pool distribué | 192.168.50.100 à 192.168.50.150 |
-| MAC réservée du client | 02:00:00:aa:bb:01 |
-| IP réservée | 192.168.50.10 |
-| MAC de test (non réservée) | 02:00:00:aa:bb:02 |
+| `ping -c 2 srv-web` (nom court) | Réussi, 0 % de perte |
+| `ssh ganadiop@ssh.groupe10.lab` (alias CNAME) | Réussi |
+| `ssh ganadiop@192.168.10.20` | Réussi |
+| `curl http://192.168.10.20` | Page par défaut d'Apache |
+| noVNC depuis client1 (`http://10.72.131.246:6080`) | Réussi |
 
-## 3. Principe du tunnel VXLAN
+Le ping en nom court prouve que le domaine de recherche distribué par Kea est appliqué sur client1.
 
-Le DHCP fonctionne par **broadcast** sur un même réseau local, et Tailscale ne transporte pas ces broadcasts. On crée donc un réseau local virtuel (**VXLAN**) entre les deux machines. Il passe à l'intérieur de Tailscale. Kea écoute uniquement sur ce réseau, via l'interface `vxlan0`.
+![Résolution et ping en nom court](captures/28_tests_finaux_client1.jpg)
+![Résolution par ns1 et ns2](captures/37_dns_ns1_ns2_depuis_client1.jpg)
+![Ping en nom court et SSH par nom](captures/38_ping_nom_court_et_ssh_par_nom.jpg)
+![SSH actif sur srv-web](captures/29_srvweb_ssh_actif.jpg)
+![SSH par adresse IP](captures/30_ssh_par_ip.jpg)
+![Page Apache](captures/23_web_apache_curl.jpg)
+![noVNC : page de connexion](captures/31_novnc_page_connexion.jpg)
+![noVNC : bureau de srv-web](captures/32_novnc_acces_client1.jpg)
 
-Création du tunnel côté client :
+## 7. Sécurisation
 
-```bash
-sudo ip link add vxlan0 type vxlan id 50 local 100.105.142.55 remote 100.74.190.125 dstport 4789 dev tailscale0
-sudo ip link set vxlan0 address 02:00:00:aa:bb:01
-sudo ip link set vxlan0 mtu 1200 up
-```
+**Transfert de zone refusé sans clé.** `dig @192.168.10.10 groupe10.lab AXFR` échoue avec « Transfer failed ».
 
-Le client ne met **aucune adresse IP** sur `vxlan0` : c'est le DHCP qui la lui attribue. La MAC est fixée à `02:00:00:aa:bb:01` pour correspondre à la réservation configurée par Awa sur Kea.
+![AXFR sans clé](captures/35_axfr_sans_cle.jpg)
 
-## 4. Test du tunnel (ping)
+**Transfert de zone accepté avec la clé TSIG.** 13 enregistrements sont transférés en TCP, la réponse est signée par `transfer-key` (hmac-sha256) avec le statut NOERROR. Le contenu de la clé n'est jamais affiché.
 
-Avec une adresse temporaire, on teste la liaison avec le serveur, puis on retire l'adresse :
+![AXFR avec clé TSIG](captures/33_axfr_avec_cle_tsig.jpg)
 
-```bash
-sudo ip addr add 192.168.50.99/24 dev vxlan0
-ping -c 3 192.168.50.1
-sudo ip addr flush dev vxlan0
-```
+**Pare-feu UFW.** Politique par défaut « entrant refusé ». Autorisés depuis `192.168.10.0/24` : `22/tcp`, `53/udp` et `53/tcp`.
 
-**Résultat :** 3 paquets envoyés, 3 reçus, 0 % de perte. Le tunnel fonctionne.
+![UFW](captures/36_parefeu_ufw.jpg)
 
-![Ping vers le serveur](captures/01-ping.png)
-
-## 5. Installation du client DHCP et de Wireshark
-
-```bash
-sudo apt update
-sudo apt install -y isc-dhcp-client wireshark
-sudo usermod -aG wireshark $USER
-```
-
-L'ajout au groupe `wireshark` permet de capturer sans être root.
-
-## 6. Étape 3 : observation du cycle DORA
-
-Capture lancée sur `vxlan0` avec le filtre d'affichage `dhcp`, puis demande d'adresse :
-
-```bash
-sudo rm -f /tmp/tp.leases
-sudo dhclient -v -lf /tmp/tp.leases vxlan0
-ip -4 -br addr show vxlan0
-```
-
-Sortie de dhclient :
-
-```
-DHCPDISCOVER on vxlan0 to 255.255.255.255 port 67 interval 3
-DHCPOFFER of 192.168.50.10 from 192.168.50.1
-DHCPREQUEST for 192.168.50.10 on vxlan0 to 255.255.255.255 port 67
-DHCPACK of 192.168.50.10 from 192.168.50.1
-bound to 192.168.50.10 -- renewal in 278 seconds.
-```
-
-Résultat de `ip -4 -br addr show vxlan0` : `vxlan0 UNKNOWN 192.168.50.10/24`
-
-### Les 4 paquets dans Wireshark
-
-| Paquet | Envoyé par | Rôle |
-|---|---|---|
-| DISCOVER | Client (0.0.0.0 vers 255.255.255.255) | Le client cherche un serveur DHCP |
-| OFFER | Serveur (192.168.50.1) | Le serveur propose 192.168.50.10 |
-| REQUEST | Client (broadcast) | Le client demande l'adresse proposée |
-| ACK | Serveur (192.168.50.1) | Le serveur confirme l'attribution |
-
-Les 4 paquets portent le **même Transaction ID (xid) `0x1b61853`**, ce qui prouve qu'ils appartiennent au même échange. Les lignes 46 et 47 (REQUEST et ACK, environ 278 secondes plus tard) correspondent au renouvellement automatique du bail.
-
-![Capture Wireshark DORA](captures/02-dora-wireshark.png)
-
-![Adresse obtenue](captures/03-ip-obtenue.png)
-
-## 7. Étape 4 : test de la réservation
-
-### 7.1 Cinq demandes de suite
-
-Avant chaque demande, le bail est libéré et l'adresse retirée de l'interface :
-
-```bash
-for i in 1 2 3 4 5; do
-  sudo dhclient -r -lf /tmp/tp.leases vxlan0
-  sudo ip addr flush dev vxlan0
-  sudo rm -f /tmp/tp.leases
-  sudo dhclient -lf /tmp/tp.leases vxlan0
-  echo "Essai $i : $(ip -4 -br addr show vxlan0)"
-done
-```
-
-**Résultat :** les 5 essais donnent `192.168.50.10/24`. La réservation est respectée à chaque fois.
-
-![Cinq essais](captures/04-cinq-essais.png)
-
-### 7.2 Contre-test avec une MAC non réservée
-
-```bash
-sudo dhclient -r -lf /tmp/tp.leases vxlan0
-sudo ip addr flush dev vxlan0
-sudo ip link set vxlan0 down
-sudo ip link set vxlan0 address 02:00:00:aa:bb:02
-sudo ip link set vxlan0 up
-sudo rm -f /tmp/tp.leases
-sudo dhclient -v -lf /tmp/tp.leases vxlan0
-```
-
-**Résultat :** avec la MAC `02:00:00:aa:bb:02`, Kea attribue **192.168.50.100**, première adresse du pool. La réservation ne s'applique donc qu'à la MAC `02:00:00:aa:bb:01`.
-
-![MAC non réservée](captures/05-mac-non-reservee.png)
-
-### 7.3 Retour à la MAC réservée
-
-Même procédure en remettant la MAC `02:00:00:aa:bb:01`.
-
-**Résultat :** `192.168.50.10` revient. La réservation suit la MAC, pas la machine.
-
-![Retour à la MAC réservée](captures/06-retour-reservation.png)
-
-### 7.4 Après redémarrage de Kea
-
-Après un redémarrage du service Kea côté serveur (`sudo systemctl restart kea-dhcp4-server`), une nouvelle demande a été faite.
-
-**Résultat :** DORA complet, `192.168.50.10` attribué. La réservation survit au redémarrage, car elle est dans la configuration de Kea et non dans l'état du service.
-
-![Après redémarrage de Kea](captures/04b-apres-redemarrage-kea.png)
-
-## 8. Étape 5 : bail enregistré dans MySQL
-
-Awa a configuré Kea avec une base MySQL (`lease-database` de type `mysql`) et le hook `lease_cmds` pour l'API REST. Une fois Kea redémarré avec cette configuration, le client a refait une demande pour créer un bail dans la nouvelle base :
-
-```bash
-sudo dhclient -r -lf /tmp/tp.leases vxlan0
-sudo ip addr flush dev vxlan0
-sudo rm -f /tmp/tp.leases
-sudo dhclient -v -lf /tmp/tp.leases vxlan0
-ip -4 -br addr show vxlan0
-ip link show vxlan0
-```
-
-**Résultat :** DORA complet, adresse `192.168.50.10/24`, MAC `02:00:00:aa:bb:01`. Ces deux valeurs ont été transmises à Awa, qui a vérifié le bail côté serveur avec l'API REST (`lease4-get-all`) et une requête MySQL sur la table `lease4`.
-
-![Bail après passage à MySQL](captures/07-bail-mysql.png)
-
-Les captures de l'API REST et de la requête MySQL sont réalisées côté serveur par Awa War et figurent dans son compte rendu.
-
-## 9. Difficultés rencontrées
+## 8. Problèmes rencontrés
 
 | Problème | Cause | Solution |
 |---|---|---|
-| `can't create /tmp/tp.leases: Permission denied` | Le fichier de bail existait déjà avec de mauvais droits (créé par un autre utilisateur) | Sans conséquence : l'adresse est attribuée quand même. Suppression du fichier avec `sudo rm -f` entre les essais |
-| `Error: ipv4: Address already assigned` pendant les 5 essais | `dhclient -r` arrête le client mais ne retire pas toujours l'adresse de l'interface | Ajout de `sudo ip addr flush dev vxlan0` avant chaque demande |
-| Capture Wireshark refusée ou interface absente | Groupe `wireshark` non actif dans le terminal | `newgrp wireshark` ou ajout au groupe puis reconnexion |
-| Colonne Info coupée dans Wireshark | Fenêtre trop étroite | Agrandissement de la fenêtre |
-| Mot de passe `sudo` refusé une fois | Erreur de saisie | Nouvelle saisie |
+| Binômes sur deux réseaux différents | Chaque machine prend l'adresse de son Wi-Fi | Réseau virtuel commun avec ZeroTier |
+| « Unable to open file » au test de Kea | Le profil AppArmor de Kea bloquait la lecture | Profil passé en mode `complain` pour le diagnostic |
+| `vncserver :1` déjà pris sur srv-web | Un serveur VNC hérité d'un TP précédent tournait déjà | Réutilisation du serveur existant (port 5902) |
+| `poweroff` refusé | La session graphique ouverte bloquait l'arrêt | `systemctl poweroff -i` |
 
-## 10. Nettoyage de fin de TP
+## 9. Points restant à compléter
 
-```bash
-sudo dhclient -r -lf /tmp/tp.leases vxlan0
-sudo ip link del vxlan0   # optionnel : supprime le tunnel
-```
+- [ ] `sudo ufw status verbose` sur **srv-web** et sur **dhcp**
+- [ ] `resolvectl status` sur client1 (DNS et domaine reçus de Kea)
+- [ ] Résolution par ns2 pendant que ns1 est arrêté (test non encore documenté)
+- [ ] **AppArmor** : remettre en mode normal le profil de Kea sur dhcp (`sudo aa-enforce /usr/sbin/kea-dhcp4`), et finaliser le profil de `dig` sur ns2 avec une lecture limitée et testée. Ne pas déclarer ce point terminé avant la vérification finale.
+- [ ] Captures côté ns1 (Awa) : `named-checkzone`, cache, version masquée, journaux
 
-## 11. Conclusion
+## 10. Sécurité
 
-Ce TP a permis de voir concrètement le fonctionnement du DHCP et de Kea :
-
-- le cycle **DORA** est visible dans Wireshark, avec un `xid` identique sur les 4 paquets ;
-- une **réservation** par MAC donne toujours la même adresse (`192.168.50.10`), même après libération du bail ou redémarrage de Kea ;
-- une MAC **non réservée** reçoit une adresse du pool (`192.168.50.100`) ;
-- le bail est enregistré dans **MySQL** et consultable par l'API REST.
-
-Le tunnel VXLAN à l'intérieur de Tailscale a été nécessaire car le DHCP repose sur le broadcast, que Tailscale ne transporte pas. Le travail en binôme à distance a demandé une bonne coordination avec Awa à chaque étape.
+- Aucune clé TSIG, aucun mot de passe et aucun secret ne doivent être publiés dans le dépôt.
+- Le fichier de clé (`transfer.key`) reste privé et doit être exclu par le `.gitignore` du dépôt.
+- Avant chaque publication, vérifier que les captures ne montrent aucun secret.
